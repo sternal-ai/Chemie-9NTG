@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EPA-Modell Master Lab | Chemie C9</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap');
+        body { background-color: #0f172a; color: white; overflow: hidden; font-family: 'Inter', sans-serif; }
+        .glass { background: rgba(30, 41, 59, 0.75); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .btn-active { background-color: #3b82f6 !important; box-shadow: 0 0 20px rgba(59, 130, 246, 0.4); }
+        #canvas-container { width: 100%; height: 100vh; position: absolute; top: 0; left: 0; z-index: 0; }
+        .ui-layer { position: relative; z-index: 10; pointer-events: none; }
+        .ui-layer * { pointer-events: auto; }
+        .task-done { text-decoration: line-through; opacity: 0.5; color: #4ade80; }
+        sub { vertical-align: sub; font-size: 0.75em; }
+        .legend-text { font-size: 0.7rem; color: #94a3b8; line-height: 1.3; }
+        .flex-center { display: flex; align-items: center; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div class="ui-layer h-screen flex flex-col p-6 justify-between">
+        
+        <!-- Header -->
+        <div class="flex justify-between items-start">
+            <div class="glass p-5 rounded-2xl border-l-4 border-yellow-500 shadow-xl">
+                <h1 class="text-3xl font-extrabold text-white tracking-tight">EPA-Modell</h1>
+                <p class="text-[10px] text-slate-400 mt-1 uppercase tracking-[0.2em]">Lehrplan PLUS: Chemie Jgst. 9 (NTG)</p>
+            </div>
+
+            <div class="flex gap-2 glass p-2 rounded-2xl shadow-lg">
+                <button onclick="setMode('explore')" id="btn-explore" class="px-6 py-2 rounded-xl hover:bg-white/10 transition btn-active font-semibold">Entdecken</button>
+                <button onclick="setMode('theory')" id="btn-theory" class="px-6 py-2 rounded-xl hover:bg-white/10 transition font-semibold">Theorie</button>
+            </div>
+        </div>
+
+        <!-- Middle: Checklist (Rules Mode) -->
+        <div class="flex justify-end pr-4">
+            <div id="task-box" class="hidden glass p-6 rounded-[2rem] w-[26rem] border-t-4 border-pink-500 shadow-2xl">
+                <h3 class="text-pink-400 font-bold mb-4 flex items-center gap-2 text-lg">
+                    <span>📋</span> Lern-Checkliste
+                </h3>
+                <div class="space-y-4 text-sm leading-relaxed">
+                    <label class="flex items-start gap-3 cursor-pointer group">
+                        <input type="checkbox" class="mt-1 w-5 h-5 accent-pink-500" onchange="toggleTask(this)">
+                        <span>1. Molekül bauen, das einem Tetraeder entspricht &rarr; Schüler erkennen, dass Elektronen Platz brauchen.</span>
+                    </label>
+                    <label class="flex items-start gap-3 cursor-pointer group">
+                        <input type="checkbox" class="mt-1 w-5 h-5 accent-pink-500" onchange="toggleTask(this)">
+                        <span>2. Molekül bauen, das trigonal-pyramidal ist und Änderung des Bindungswinkels ablesen &rarr; Schüler erkennen: nichtbindende Elektronen brauchen mehr Platz als bindende.</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer UI -->
+        <div class="flex justify-between items-end gap-6">
+            
+            <!-- Linkes Info-Panel -->
+            <div class="glass p-6 rounded-[2rem] w-96 shadow-2xl">
+                <div class="mb-4 flex flex-col items-center p-4 bg-slate-900/80 rounded-3xl border border-white/5">
+                    <span class="text-[9px] text-slate-500 uppercase font-black mb-3 tracking-[0.3em]">Lewis-Ebene (2D Schema)</span>
+                    <div class="flex gap-2 mb-4">
+                        <button onclick="setView('3d')" id="btn-3d" class="text-[10px] px-4 py-2 rounded-xl bg-blue-600 font-bold uppercase tracking-wider transition">3D Struktur</button>
+                        <button onclick="setView('2d')" id="btn-2d" class="text-[10px] px-4 py-2 rounded-xl bg-slate-700 font-bold uppercase tracking-wider transition">2D Keilstrich</button>
+                    </div>
+                    
+                    <div id="svg-container" class="w-full h-40 flex flex-col justify-center items-center bg-black/40 rounded-2xl relative border border-white/5">
+                        <div class="flex-center">
+                            <div id="molecule-code" class="text-2xl font-bold text-yellow-400 z-10 mb-1">AB<sub>4</sub></div>
+                            <div id="svg-draw-area" class="absolute inset-0 flex justify-center items-center"></div>
+                        </div>
+                        
+                        <!-- Legende -->
+                        <div class="mt-1 grid grid-cols-1 gap-0.5 w-full px-4 text-left border-t border-white/10 pt-2 bg-black/20 rounded-b-2xl">
+                            <div class="legend-text"><strong>A:</strong> Zentralatom</div>
+                            <div class="legend-text"><strong>B:</strong> Bindungspartner</div>
+                            <div class="legend-text"><strong>E:</strong> nichtbindendes Elektronenpaar</div>
+                        </div>
+                    </div>
+                </div>
+
+                <h2 id="geo-name" class="text-2xl font-extrabold text-emerald-400 tracking-tight">Tetraeder</h2>
+                <p id="geo-desc" class="text-sm text-slate-300 mt-2 leading-snug italic">Beispiel Methan-Molekül: Alle Elektronenpaare stoßen sich gleich stark ab.</p>
+                
+                <div class="mt-6 pt-4 border-t border-white/10 flex justify-between items-center">
+                    <span class="text-xs uppercase text-slate-500 font-black tracking-widest">Winkel:</span>
+                    <span id="angle-display" class="text-3xl font-mono text-blue-400 font-bold tracking-tighter">109,5°</span>
+                </div>
+            </div>
+
+            <!-- Rechtes Editor-Panel -->
+            <div class="glass p-7 rounded-[2.5rem] w-80 shadow-2xl border-white/5">
+                <h3 class="text-center text-[10px] uppercase tracking-[0.3em] text-slate-500 mb-6 font-black tracking-widest">Teilchen-Editor</h3>
+                <div class="flex flex-col gap-4">
+                    <button onclick="addPair('X')" class="group bg-emerald-600 hover:bg-emerald-500 p-5 rounded-2xl font-bold transition-all flex justify-between items-center shadow-lg active:scale-95">
+                        <div class="flex flex-col items-start">
+                            <span class="text-[10px] opacity-60 uppercase">Hinzufügen</span>
+                            <span class="text-sm">Bindungspartner</span>
+                        </div>
+                        <span class="text-2xl opacity-50 group-hover:opacity-100">(B)</span>
+                    </button>
+                    
+                    <button onclick="addPair('E')" class="group bg-orange-600 hover:bg-orange-500 p-5 rounded-2xl font-bold transition-all flex justify-between items-center shadow-lg active:scale-95">
+                        <div class="flex flex-col items-start text-left">
+                            <span class="text-[10px] opacity-60 uppercase">Hinzufügen</span>
+                            <span class="text-[11px] leading-tight">nichtbindendes<br>Elektronenpaar</span>
+                        </div>
+                        <span class="text-2xl opacity-50 group-hover:opacity-100">(E)</span>
+                    </button>
+
+                    <button onclick="resetMolecule()" class="mt-4 bg-slate-800 hover:bg-slate-700 border border-white/10 p-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] transition">
+                        Reset
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Theorie-Modal -->
+    <div id="theory-modal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-6">
+        <div class="absolute inset-0 bg-slate-950/90 backdrop-blur-md" onclick="setMode('explore')"></div>
+        <div class="glass p-12 rounded-[3rem] max-w-2xl w-full relative border border-white/10 shadow-3xl">
+            <h2 class="text-3xl font-black text-blue-400 mb-6 tracking-tight">Theorie: Das EPA-Modell</h2>
+            <div class="space-y-6 text-slate-300">
+                <p>Das EPA-Modell (Elektronenpaarabstoßung) erklärt die räumliche Struktur von Molekülen basierend auf der Abstoßung von Elektronenpaaren am Zentralatom.</p>
+                <div class="bg-blue-500/10 p-6 rounded-3xl border border-blue-500/20">
+                    <h4 class="text-blue-400 font-bold mb-3 uppercase text-xs tracking-widest underline">Kern-Erkenntnis</h4>
+                    <p class="text-sm italic">Nicht bindende, freie Elektronenpaare (E) nehmen mehr Raum ein als bindende Paare (B). Sie verringern so den Winkel zwischen den Bindungen im Vergleich zum idealen Tetraeder.</p>
+                </div>
+            </div>
+            <button onclick="setMode('explore')" class="mt-10 w-full bg-blue-600 hover:bg-blue-500 p-5 rounded-2xl font-bold transition shadow-xl uppercase tracking-widest">Lab starten</button>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let state = { X: 0, E: 0, view: '3d', mode: 'explore' };
+
+        // Three.js Setup
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const group = new THREE.Group();
+        scene.add(group);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        const light = new THREE.PointLight(0xffffff, 1);
+        light.position.set(5, 5, 5);
+        scene.add(light);
+        camera.position.z = 5;
+
+        // Geometries
+        const matAtom = new THREE.MeshPhongMaterial({ color: 0xf8fafc, shininess: 100 });
+        const matPartner = new THREE.MeshPhongMaterial({ color: 0x4ade80 });
+        const matBond = new THREE.MeshPhongMaterial({ color: 0x1e293b });
+        const matLone = new THREE.MeshPhongMaterial({ color: 0xf97316, transparent: true, opacity: 0.5 });
+
+        function updateMolecule() {
+            while(group.children.length > 0) group.remove(group.children[0]);
+            group.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 10), matAtom));
+
+            const total = state.X + state.E;
+            const coords = getCoords(total);
+
+            coords.forEach((c, i) => {
+                const vec = new THREE.Vector3(c[0], c[1], c[2]).normalize();
+                if (i < state.X) {
+                    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2, 12), matBond);
+                    b.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), vec);
+                    b.position.copy(vec.clone().multiplyScalar(1));
+                    group.add(b);
+                    const p = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 10), matPartner);
+                    p.position.copy(vec.clone().multiplyScalar(2));
+                    group.add(p);
+                } else {
+                    const l = new THREE.Mesh(new THREE.SphereGeometry(0.45, 32, 32), matLone);
+                    l.position.copy(vec.clone().multiplyScalar(1.6));
+                    group.add(l);
+                }
+            });
+            updateUI();
+        }
+
+        function getCoords(n) {
+            if (n === 1) return [[2,0,0]];
+            if (n === 2) return [[2,0,0], [-2,0,0]];
+            if (n === 3) return [[0,2,0], [1.7,-1,0], [-1.7,-1,0]];
+            if (n === 4) return [[0,2,0], [1.8,-0.6,1], [-1.8,-0.6,1], [0,-0.6,-1.8]];
+            return [];
+        }
+
+        function draw2D(total, x, e) {
+            const area = document.getElementById('svg-draw-area');
+            area.innerHTML = "";
+            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svg.setAttribute("viewBox", "0 0 100 100");
+            svg.setAttribute("class", "w-28 h-28 mb-8"); // Margin to clear legend
+
+            let centerAtom = x === 4 ? "C" : (e === 1 ? "N" : "O");
+            if (total < 2) centerAtom = "A";
+
+            let draw = `<text x="50" y="55" text-anchor="middle" fill="white" font-weight="900" font-size="16">${centerAtom}</text>`;
+
+            if (total === 4) {
+                if (e === 0) { // Methan Tetraeder
+                    draw += `<line x1="50" y1="40" x2="50" y2="15" stroke="white" stroke-width="2.5"/> <text x="50" y="12" text-anchor="middle" fill="white" font-size="10">H</text>`;
+                    draw += `<line x1="62" y1="52" x2="85" y2="52" stroke="white" stroke-width="2.5"/> <text x="92" y="55" text-anchor="middle" fill="white" font-size="10">H</text>`;
+                    draw += `<path d="M52 58 L68 85 L58 88 Z" fill="white"/> <text x="68" y="96" text-anchor="middle" fill="white" font-size="10">H</text>`;
+                    draw += `<line x1="40" y1="65" x2="20" y2="80" stroke="white" stroke-width="2.5" stroke-dasharray="3,2"/> <text x="15" y="88" text-anchor="middle" fill="white" font-size="10">H</text>`;
+                } else if (e === 1) { // Ammoniak
+                    draw += `<line x1="40" y1="35" x2="60" y2="35" stroke="white" stroke-width="3"/>`; // Lone pair bar
+                    draw += `<line x1="62" y1="52" x2="85" y2="52" stroke="white" stroke-width="2.5"/> <text x="92" y="55" text-anchor="middle" fill="white" font-size="10">H</text>`;
+                    draw += `<path d="M52 58 L68 85 L58 88 Z" fill="white"/> <text x="68" y="96" text-anchor="middle" fill="white" font-size="10">H</text>`;
+                    draw += `<line x1="40" y1="65" x2="20" y2="80" stroke="white" stroke-width="2.5" stroke-dasharray="3,2"/> <text x="15" y="88" text-anchor="middle" fill="white" font-size="10">H</text>`;
+                } else if (e === 2) { // Wasser
+                    draw += `<line x1="32" y1="35" x2="45" y2="35" stroke="white" stroke-width="3"/>`; 
+                    draw += `<line x1="55" y1="35" x2="68" y2="35" stroke="white" stroke-width="3"/>`; 
+                    draw += `<path d="M52 58 L68 85 L58 88 Z" fill="white"/> <text x="68" y="96" text-anchor="middle" fill="white" font-size="10">H</text>`;
+                    draw += `<line x1="40" y1="65" x2="20" y2="80" stroke="white" stroke-width="2.5" stroke-dasharray="3,2"/> <text x="15" y="88" text-anchor="middle" fill="white" font-size="10">H</text>`;
+                }
+            } else if (total === 3) {
+                if (e === 1) { // AB2E
+                    draw += `<line x1="40" y1="35" x2="60" y2="35" stroke="white" stroke-width="3"/>`;
+                    draw += `<line x1="60" y1="60" x2="80" y2="80" stroke="white" stroke-width="2.5"/>`;
+                    draw += `<line x1="40" y1="60" x2="20" y2="80" stroke="white" stroke-width="2.5"/>`;
+                } else { // AB3
+                    draw += `<line x1="50" y1="40" x2="50" y2="15" stroke="white" stroke-width="2.5"/>`;
+                    draw += `<line x1="60" y1="60" x2="80" y2="80" stroke="white" stroke-width="2.5"/>`;
+                    draw += `<line x1="40" y1="60" x2="20" y2="80" stroke="white" stroke-width="2.5"/>`;
+                }
+            } else if (total <= 2) {
+                draw += `<line x1="35" y1="50" x2="15" y2="50" stroke="white" stroke-width="2.5"/>`;
+                if (total === 2) draw += `<line x1="65" y1="50" x2="85" y2="50" stroke="white" stroke-width="2.5"/>`;
+            }
+
+            svg.innerHTML = draw;
+            area.appendChild(svg);
+        }
+
+        function updateUI() {
+            const t = state.X + state.E;
+            const x = state.X;
+            const e = state.E;
+            const codeBox = document.getElementById('molecule-code');
+            const name = document.getElementById('geo-name');
+            const desc = document.getElementById('geo-desc');
+            const angle = document.getElementById('angle-display');
+
+            // Set Molecule Type String
+            let code = `AB<sub>${x}</sub>`;
+            if (e > 0) code += `E<sub>${e}</sub>`;
+            
+            // Logic for descriptions and special cases
+            if (t === 4) {
+                if (e === 0) { 
+                    name.innerText = "Tetraeder"; angle.innerText = "109,5°"; 
+                    desc.innerText = "Beispiel Methan-Molekül: Alle Elektronenpaare stoßen sich gleich stark ab.";
+                    code = "AB<sub>4</sub>";
+                } else if (e === 1) {
+                    name.innerText = "trigonal pyramidal"; angle.innerText = "107°"; 
+                    desc.innerText = "Beispiel Ammoniak-Molekül: Das nichtbindende Elektronenpaar braucht mehr Platz.";
+                    code = "AB<sub>3</sub>E";
+                } else if (e === 2) {
+                    name.innerText = "gewinkelt"; angle.innerText = "104,5°"; 
+                    desc.innerText = "Beispiel Wasser-Molekül: Zwei nichtbindende Paare drücken die Bindungen stark zusammen.";
+                    code = "AB<sub>2</sub>E<sub>2</sub>";
+                }
+            } else if (t === 3) {
+                if (e === 0) {
+                    name.innerText = "trigonal planar"; angle.innerText = "120°"; 
+                    desc.innerText = "Beispiel Borfluorid: Drei Partner bilden ein flaches Dreieck.";
+                    code = "AB<sub>3</sub>";
+                } else {
+                    name.innerText = "gewinkelt"; angle.innerText = "< 120°"; 
+                    desc.innerText = "Beispiel Schwefeldioxid: Das freie Paar winkelt die Bindungen ab.";
+                    code = "AB<sub>2</sub>E";
+                }
+            } else if (t <= 2) {
+                name.innerText = "linear"; angle.innerText = "180°"; 
+                desc.innerText = "Beispiel Kohlenstoffdioxid oder HCl: Gestreckte Anordnung.";
+                code = t === 2 ? "AB<sub>2</sub>" : "AB";
+            }
+
+            codeBox.innerHTML = code;
+
+            if (state.view === '2d') {
+                draw2D(t, x, e);
+                document.getElementById('svg-draw-area').style.display = 'flex'; // 2D anzeigen
+                group.scale.setScalar(0); // 3D verbergen
+            } else {
+                document.getElementById('svg-draw-area').style.display = 'none'; // 2D verbergen
+                group.scale.setScalar(1); // 3D anzeigen
+            }
+        }
+
+        // Functions
+        window.addPair = (type) => { if (state.X + state.E < 4) { state[type]++; updateMolecule(); } };
+        window.resetMolecule = () => { state.X = 0; state.E = 0; updateMolecule(); };
+        window.setMode = (m) => {
+            state.mode = m;
+            document.querySelectorAll('[id^="btn-"]').forEach(b => b.classList.remove('btn-active'));
+            document.getElementById('btn-' + m).classList.add('btn-active');
+            document.getElementById('task-box').classList.toggle('hidden', m !== 'rules');
+            document.getElementById('theory-modal').classList.toggle('hidden', m !== 'theory');
+        };
+        window.setView = (v) => {
+            state.view = v;
+            document.getElementById('btn-3d').classList.toggle('bg-blue-600', v === '3d');
+            document.getElementById('btn-3d').classList.toggle('bg-slate-700', v !== '3d');
+            document.getElementById('btn-2d').classList.toggle('bg-blue-600', v === '2d');
+            document.getElementById('btn-2d').classList.toggle('bg-slate-700', v !== '2d');
+            updateUI();
+        };
+        window.toggleTask = (cb) => { cb.parentElement.classList.toggle('task-done', cb.checked); };
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (state.view === '3d') { group.rotation.y += 0.005; group.rotation.x += 0.002; }
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        updateMolecule();
+        animate();
+    </script>
+</body>
+</html>
